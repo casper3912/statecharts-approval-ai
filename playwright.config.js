@@ -3,7 +3,7 @@
 module.exports = {
   testDir: './site-tests',
   snapshotPathTemplate:
-    '{testFileDir}/{testFileName}-snapshots/{arg}-{platform}{ext}',
+    '{testDir}/{testFileDir}/{testFileName}-snapshots/{arg}-{platform}{ext}',
   use: { browserName: 'chromium' },
   reporter: [['list']],
 };
