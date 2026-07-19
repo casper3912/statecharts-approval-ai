@@ -1,0 +1,15 @@
+{
+  "name": "statecharts-approval-ai",
+  "version": "1.0.0",
+  "description": "Statecharts, Approval Testing & the AI Loop — a self-contained, single-file interactive field guide with a Playwright test suite and pixel-baseline visual regression.",
+  "license": "MIT",
+  "scripts": {
+    "test": "playwright test",
+    "test:functional": "playwright test --ignore-snapshots",
+    "test:install": "playwright install chromium",
+    "serve": "npx serve ."
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1"
+  }
+}

@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Statecharts, Approval Testing &amp; the AI Loop</title>
+<meta name="description" content="A self-contained deep dive: statecharts, approval testing, how they combine, and how AI drives both.">
+<style>
+:root{
+  --bg:#fdfdfc; --bg2:#f3f2ee; --fg:#1c1e21; --fg-soft:#52565c; --line:#e2e0da;
+  --accent:#0b6bcb; --accent-soft:#e3effb; --ok:#1a7f37; --ok-bg:#e6f4ea;
+  --bad:#c62828; --bad-bg:#fdecea; --warn-bg:#fff6e0;
+  --code-bg:#f6f4ef; --card:#ffffff; --shadow:0 1px 3px rgba(0,0,0,.08);
+  --mono:ui-monospace,'Cascadia Code','SF Mono',Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#14161a; --bg2:#1b1e24; --fg:#e6e4df; --fg-soft:#a3a8b0; --line:#2c313a;
+    --accent:#5aa2e8; --accent-soft:#16283d; --ok:#4cc38a; --ok-bg:#12291c;
+    --bad:#f28b82; --bad-bg:#331b19; --warn-bg:#2e2712;
+    --code-bg:#1e222a; --card:#191c22; --shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+}
+html[data-theme="light"]{
+  --bg:#fdfdfc; --bg2:#f3f2ee; --fg:#1c1e21; --fg-soft:#52565c; --line:#e2e0da;
+  --accent:#0b6bcb; --accent-soft:#e3effb; --ok:#1a7f37; --ok-bg:#e6f4ea;
+  --bad:#c62828; --bad-bg:#fdecea; --warn-bg:#fff6e0;
+  --code-bg:#f6f4ef; --card:#ffffff; --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+html[data-theme="dark"]{
+  --bg:#14161a; --bg2:#1b1e24; --fg:#e6e4df; --fg-soft:#a3a8b0; --line:#2c313a;
+  --accent:#5aa2e8; --accent-soft:#16283d; --ok:#4cc38a; --ok-bg:#12291c;
+  --bad:#f28b82; --bad-bg:#331b19; --warn-bg:#2e2712;
+  --code-bg:#1e222a; --card:#191c22; --shadow:0 1px 3px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:18px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+#progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:50}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px}
+h1,h2,h3,h4{line-height:1.25;font-weight:650}
+h1{font-size:2.3rem;margin:.2em 0 .3em}
+h2{font-size:1.7rem;margin-top:2.6em;padding-top:.6em;border-top:1px solid var(--line)}
+h3{font-size:1.25rem;margin-top:2em}
+p,li{max-width:70ch}
+code{font-family:var(--mono);font-size:.86em;background:var(--code-bg);
+  padding:.12em .35em;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;
+  padding:14px 16px;overflow-x:auto;max-width:74ch;line-height:1.5}
+pre code{background:none;padding:0;font-size:.82rem}
+blockquote{margin:1.4em 0;padding:.7em 1.1em;border-left:3px solid var(--accent);
+  background:var(--bg2);border-radius:0 8px 8px 0;font-style:italic;max-width:66ch}
+blockquote cite{display:block;font-style:normal;font-size:.85rem;color:var(--fg-soft);margin-top:.4em}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);max-width:1200px;margin:0 auto;padding:0 20px}
+@media(max-width:759px){table{display:block;overflow-x:auto;white-space:nowrap}}
+@media (min-width:980px){
+  .layout{grid-template-columns:250px minmax(0,1fr);gap:48px}
+  nav#toc{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);
+    overflow-y:auto;padding:12px 0 24px;font-size:.88rem}
+}
+nav#toc{padding-top:16px}
+nav#toc .toc-title{font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+  font-size:.75rem;color:var(--fg-soft);margin-bottom:8px}
+nav#toc ol{list-style:none;margin:0;padding:0}
+nav#toc li{margin:0}
+nav#toc a{display:block;padding:5px 10px;color:var(--fg-soft);text-decoration:none;
+  border-left:2px solid var(--line);border-radius:0}
+nav#toc li.sub a{padding-left:24px;font-size:.83rem}
+nav#toc a:hover{color:var(--fg)}
+nav#toc a.active{color:var(--accent);border-left-color:var(--accent);
+  background:var(--accent-soft);font-weight:600}
+header.hero{padding:64px 0 8px}
+.kicker{color:var(--accent);font-weight:700;text-transform:uppercase;
+  letter-spacing:.08em;font-size:.8rem}
+.subtitle{font-size:1.2rem;color:var(--fg-soft);max-width:62ch;margin-top:0}
+.meta-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0 6px;
+  font-size:.85rem;color:var(--fg-soft)}
+.pill{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 12px}
+button{font:inherit;cursor:pointer}
+#theme-toggle{background:var(--bg2);color:var(--fg);border:1px solid var(--line);
+  border-radius:999px;padding:3px 14px;font-size:.85rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:20px 22px;box-shadow:var(--shadow);margin:1.6em 0}
+.card h4{margin:0 0 .5em}
+.two-col{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:760px){.two-col{grid-template-columns:1fr 1fr}}
+.good h4{color:var(--ok)} .bad-c h4{color:var(--bad)}
+.demo{background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:22px;box-shadow:var(--shadow);margin:2em 0}
+.demo .demo-tag{font-size:.72rem;font-weight:700;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.demo h3{margin-top:.1em}
+.btn{background:var(--accent);color:#fff;border:none;border-radius:8px;
+  padding:8px 16px;font-weight:600;font-size:.9rem}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn.secondary{background:var(--bg2);color:var(--fg);border:1px solid var(--line)}
+.btn.approve{background:var(--ok)}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.statebadge{display:inline-block;font-family:var(--mono);font-size:.85rem;
+  background:var(--accent-soft);color:var(--accent);border-radius:6px;
+  padding:2px 10px;font-weight:700}
+.log{font-family:var(--mono);font-size:.78rem;background:var(--code-bg);
+  border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:12px;
+  max-height:180px;overflow-y:auto;white-space:pre-wrap}
+.log:empty::before{content:"— no events yet —";color:var(--fg-soft)}
+svg .st rect{fill:var(--card);stroke:var(--fg-soft);stroke-width:1.5;rx:10}
+svg .st text{fill:var(--fg);font:600 14px var(--mono)}
+svg .st.active rect{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2.5}
+svg .st.active text{fill:var(--accent)}
+svg .edge{stroke:var(--fg-soft);stroke-width:1.5;fill:none;marker-end:url(#arrow)}
+svg .edge-label{fill:var(--fg-soft);font:11.5px var(--mono)}
+svg .initdot{fill:var(--fg)}
+.paths-out .path-card{border:1px solid var(--line);border-radius:8px;
+  padding:10px 14px;margin:8px 0;font-family:var(--mono);font-size:.8rem;background:var(--bg2)}
+.paths-out .path-card b{color:var(--accent)}
+.diff{font-family:var(--mono);font-size:.78rem;border:1px solid var(--line);
+  border-radius:8px;overflow:hidden;margin-top:12px}
+.diff .dline{padding:1px 12px;white-space:pre-wrap}
+.diff .ctx{background:var(--code-bg)}
+.diff .add{background:var(--ok-bg);color:var(--ok)}
+.diff .del{background:var(--bad-bg);color:var(--bad)}
+.verdict{display:inline-block;border-radius:6px;padding:3px 12px;font-weight:700;
+  font-size:.85rem;margin-top:12px}
+.verdict.pass{background:var(--ok-bg);color:var(--ok)}
+.verdict.fail{background:var(--bad-bg);color:var(--bad)}
+.loop-fig{margin:1.8em 0;text-align:center}
+.loop-fig svg{max-width:100%;height:auto}
+.loop-fig .cap,figure figcaption{font-size:.85rem;color:var(--fg-soft);margin-top:8px;text-align:center}
+table{border-collapse:collapse;font-size:.9rem;margin:1.4em 0;max-width:74ch}
+th,td{border:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--bg2)}
+.refs ol{padding-left:1.3em}
+.refs li{margin:.55em 0;font-size:.92rem}
+.refs .ref-group{font-weight:700;margin-top:1.4em;font-size:1.02rem}
+footer{margin:70px 0 40px;padding-top:20px;border-top:1px solid var(--line);
+  color:var(--fg-soft);font-size:.85rem}
+label.toggle{display:inline-flex;gap:8px;align-items:center;font-size:.9rem;cursor:pointer}
+@media print{
+  #progress,#theme-toggle,nav#toc,.btn-row,.demo .btn,#print-hide{display:none!important}
+  body{font-size:11pt;background:#fff;color:#000}
+  .demo,.card{box-shadow:none;break-inside:avoid}
+  a[href^="http"]::after{content:" (" attr(href) ")";font-size:.75em;color:#555}
+  h2{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div class="layout">
+<nav id="toc" aria-label="Table of contents">
+  <div class="toc-title">Contents</div>
+  <ol>
+    <li><a href="#intro">The thesis</a></li>
+    <li><a href="#statecharts">1 · Statecharts</a></li>
+    <li class="sub"><a href="#sc-history">Origins: Harel 1987</a></li>
+    <li class="sub"><a href="#sc-semantics">Core semantics</a></li>
+    <li class="sub"><a href="#sim">Interactive simulator</a></li>
+    <li class="sub"><a href="#sc-ecosystem">Standards &amp; ecosystem</a></li>
+    <li class="sub"><a href="#sc-tradeoffs">Benefits &amp; tradeoffs</a></li>
+    <li><a href="#approval">2 · Approval testing</a></li>
+    <li class="sub"><a href="#at-what">What it is</a></li>
+    <li class="sub"><a href="#at-mechanics">Mechanics</a></li>
+    <li class="sub"><a href="#at-tradeoffs">Strengths &amp; weaknesses</a></li>
+    <li><a href="#combo">3 · The combination</a></li>
+    <li class="sub"><a href="#paths">Demo: path generation</a></li>
+    <li class="sub"><a href="#approval-demo">Demo: approve the trace</a></li>
+    <li><a href="#ai">4 · How AI drives it</a></li>
+    <li class="sub"><a href="#ai-generate">AI writes the model</a></li>
+    <li class="sub"><a href="#ai-guardrails">Statecharts guard AI</a></li>
+    <li class="sub"><a href="#ai-approval">AI × approval tests</a></li>
+    <li class="sub"><a href="#ai-loop">The virtuous loop</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+<main>
+<header class="hero" id="intro">
+  <div class="kicker">A self-contained field guide</div>
+  <h1>Statecharts, Approval Testing &amp; the AI Loop</h1>
+  <p class="subtitle">How a 1987 visual formalism and a humble diff-and-approve workflow
+  combine into the most practical harness we have for AI-driven software development.</p>
+  <div class="meta-row">
+    <span class="pill">Single file · no external requests</span>
+    <span class="pill">Interactive demos inside</span>
+    <button id="theme-toggle" type="button" aria-label="Toggle dark or light theme">◐ Theme</button>
+  </div>
+  <p><strong>The thesis in one paragraph.</strong> Statecharts give software an explicit,
+  drawable, executable model of behavior — a deterministic skeleton. Approval testing turns
+  “is this behavior still right?” into a human-reviewable diff against an approved artifact —
+  a cheap, high-coverage sensor. Combine them and the statechart <em>generates</em> the test
+  paths while approval testing supplies the <em>oracle</em> for each path. Add AI and the loop
+  closes: a language model drafts the statechart from prose requirements, deterministic
+  machinery expands the model into test paths, execution captures approved outputs, and the
+  human’s unit of review becomes a semantic diff — a changed diagram or a changed approved
+  file — rather than a pile of generated code. Deterministic skeleton, stochastic muscles,
+  human judgment where it counts.</p>
+</header>
+<section id="statecharts">
+<h2>1 · Statecharts: behavior you can draw, run, and reason about</h2>
+
+<h3 id="sc-history">Origins: Harel, 1987</h3>
+<p>Statecharts were invented by <strong>David Harel</strong> (Weizmann Institute of Science)
+in 1983–84 while consulting on avionics for the Lavi fighter jet at Israel Aircraft
+Industries, and published as <em>“Statecharts: A Visual Formalism for Complex Systems”</em>
+(<a href="https://doi.org/10.1016/0167-6423(87)90035-9">Science of Computer Programming,
+8(3), 1987</a>). The paper’s thesis fits in one formula:</p>
+<blockquote>statecharts = state-diagrams + depth + orthogonality + broadcast-communication
+<cite>— David Harel, 1987</cite></blockquote>
+<p>Harel’s starting point was that flat state diagrams collapse under complexity: a real
+system “cannot be beneficially described in this naive fashion, because of the unmanageable,
+exponentially growing multitude of states.” His fixes became the four pillars of the
+formalism. <strong>Hierarchy</strong> (nested “OR” states): states live inside compound
+states, and a transition on the parent applies to every child, eliminating duplicated
+arrows. <strong>Orthogonality</strong> (parallel “AND” regions): independent concerns run
+concurrently inside one chart — two components of 1,000 states each would need a million
+product states in a flat machine; “orthogonality is our way of avoiding it.”
+<strong>Broadcast communication</strong>: an action in one region raises an event every
+other region senses, enabling coordination without shared-variable spaghetti. And
+<strong>history states</strong> (H / H*): re-enter the most recently active substate,
+giving “resume where you left off” for free. Harel’s retrospective,
+<a href="https://www.wisdom.weizmann.ac.il/~harel/papers/Statecharts.History.CACM.pdf">
+“Statecharts in the Making”</a> (CACM, 2009), recounts the Lavi origin story and the birth
+of STATEMATE, the first executable-statechart tool.</p>
+
+<h3 id="sc-semantics">Core semantics: the vocabulary that matters</h3>
+<p>A statechart separates <strong>finite state</strong> — the qualitative mode the system is
+in (<code>editing</code>, <code>airborne</code>, <code>loading</code>) — from
+<strong>extended state</strong>, the quantitative data alongside it (called
+<em>context</em> in XState, the <em>datamodel</em> in SCXML). <strong>Transitions</strong>
+are instantaneous reactions to <strong>events</strong>, optionally gated by
+<strong>guards</strong>: side-effect-free boolean predicates over context — if the guard is
+false, the transition simply isn’t taken. <strong>Actions</strong> are fire-and-forget
+executions attached to transitions or to state <strong>entry/exit</strong>;
+<strong>activities</strong> (invoked services or actors) are long-running processes tied to
+<em>being in</em> a state and cancelled on exit. Entry/exit actions guarantee setup and
+teardown run no matter which transition entered or left a state — a structural cure for
+resource leaks.</p>
+<p>The everyday alternative is the <em>implicit</em> state machine: <code>isLoading</code>,
+<code>isSaving</code>, <code>hasError</code> flags plus defensive <code>if</code> checks
+scattered through event handlers. The machine exists — but hidden, unverifiable, and
+admitting impossible combinations like <code>isLoading&nbsp;&amp;&amp;&nbsp;hasError</code>.
+As <a href="https://statecharts.dev/">statecharts.dev</a> puts it, “you’re already coding
+state machines, except that they’re hidden in the code.” A statechart makes the structure
+explicit: the current state — not ad-hoc flags — decides which events mean anything, and
+unhandled events are ignored <em>by definition</em>. Impossible states become impossible
+to represent.</p>
+
+<div class="demo" id="sim">
+  <div class="demo-tag">Interactive demo · runs entirely in this file</div>
+  <h3>A living statechart: the fetch machine</h3>
+  <p id="print-hide" style="font-size:.92rem;color:var(--fg-soft);max-width:66ch">
+  This machine drives every demo on this page. Send it events; watch state, context, and
+  the guard on <code>RETRY</code> (max 3 retries). Note how <code>RESOLVE</code> means
+  nothing in <code>idle</code> — unhandled events are ignored, not defended against.</p>
+  <svg viewBox="0 0 640 250" role="img" aria-label="Statechart diagram of the fetch machine" style="width:100%;max-width:640px">
+    <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--fg-soft)"/></marker></defs>
+    <circle class="initdot" cx="30" cy="60" r="6"/>
+    <path class="edge" d="M36,60 L74,60"/>
+    <g class="st" id="st-idle"><rect x="76" y="35" width="110" height="50" rx="10"/><text x="131" y="65" text-anchor="middle">idle</text></g>
+    <path class="edge" d="M186,52 C230,40 260,40 304,52"/>
+    <text class="edge-label" x="245" y="36" text-anchor="middle">FETCH</text>
+    <g class="st" id="st-loading"><rect x="306" y="35" width="120" height="50" rx="10"/><text x="366" y="65" text-anchor="middle">loading</text></g>
+    <path class="edge" d="M426,55 C475,50 500,50 528,58"/>
+    <text class="edge-label" x="482" y="42" text-anchor="middle">RESOLVE</text>
+    <g class="st" id="st-success"><rect x="512" y="42" width="115" height="50" rx="10"/><text x="569" y="72" text-anchor="middle">success</text></g>
+    <path class="edge" d="M368,85 C370,120 372,140 375,168"/>
+    <text class="edge-label" x="345" y="130" text-anchor="middle">REJECT</text>
+    <g class="st" id="st-failure"><rect x="318" y="170" width="115" height="50" rx="10"/><text x="375" y="200" text-anchor="middle">failure</text></g>
+    <path class="edge" d="M318,185 C260,175 300,110 322,88"/>
+    <text class="edge-label" x="228" y="150" text-anchor="middle">RETRY [n&lt;3]</text>
+    <path class="edge" d="M318,208 C180,225 120,160 126,88"/>
+    <text class="edge-label" x="160" y="205" text-anchor="middle">RESET</text>
+    <path class="edge" d="M572,92 C640,290 40,300 130,90"/>
+    <text class="edge-label" x="608" y="180" text-anchor="middle">RESET</text>
+  </svg>
+  <p style="margin:.5em 0">Current state: <span class="statebadge" id="sim-state">idle</span>
+  &nbsp; Context: <code id="sim-ctx">{ retries: 0 }</code></p>
+  <div class="btn-row" role="group" aria-label="Send events to the machine">
+    <button class="btn" id="btn-FETCH" type="button">FETCH</button>
+    <button class="btn" id="btn-RESOLVE" type="button">RESOLVE</button>
+    <button class="btn" id="btn-REJECT" type="button">REJECT</button>
+    <button class="btn" id="btn-RETRY" type="button">RETRY</button>
+    <button class="btn secondary" id="btn-RESET" type="button">RESET</button>
+  </div>
+  <div class="log" id="sim-log" aria-live="polite"></div>
+</div>
+
+<h3 id="sc-ecosystem">Standards &amp; ecosystem</h3>
+<p>Harel’s notation was adopted (with object-oriented adaptations) as the behavioral state
+machine formalism of <a href="https://en.wikipedia.org/wiki/UML_state_machine">UML</a>, the
+de facto standard in embedded and automotive tooling (Rhapsody, Simulink Stateflow, the QP
+frameworks). The W3C spent a decade nailing down precise executable semantics — microsteps,
+event queues, entry/exit ordering, history, <code>&lt;parallel&gt;</code> — in
+<a href="https://www.w3.org/TR/scxml/">SCXML: State Chart XML</a>, a W3C Recommendation
+since September 2015.</p>
+<p>In the web world the dominant implementation is
+<a href="https://stately.ai/docs/xstate">XState</a> (David Khourshid / Stately.ai), now in
+its actor-centric v5: machines are actors, actors spawn and message other actors — a modern
+echo of Harel’s broadcast — with bindings for React, Vue, Svelte, and Solid, and a
+companion sub-1&nbsp;kB event-driven store (<code>@xstate/store</code>) for cases that don’t
+need full statecharts. The <a href="https://stately.ai/editor">Stately editor</a>
+round-trips visual diagrams and executable code. Elsewhere:
+<a href="https://sismic.readthedocs.io/">Sismic</a> gives Python YAML-defined,
+SCXML-semantics statecharts with design-by-contract, and
+<a href="https://statecharts.dev/">statecharts.dev</a> is the community reference.</p>
+
+<h3 id="sc-tradeoffs">Benefits &amp; tradeoffs</h3>
+<div class="two-col">
+  <div class="card good"><h4>Why teams adopt them</h4>
+    <p style="font-size:.92rem"><strong>Predictability</strong> — behavior is a pure
+    function of (state, event). <strong>Impossible states made impossible</strong> —
+    enumerated states replace flag combinatorics. <strong>One artifact, three uses</strong> —
+    the same chart is the diagram, the documentation, and the running code, so nothing is
+    lost in hand-translation. <strong>A shared language</strong> — designers, PMs, and QA
+    read the same chart engineers execute; and the formal structure is what unlocks
+    model-based testing (§3).</p></div>
+  <div class="card bad-c"><h4>Where they hurt</h4>
+    <p style="font-size:.92rem"><strong>A real learning curve</strong> — inverting from
+    imperative “call this” code to event-driven “the chart decides” is a genuine mental
+    shift. <strong>Boilerplate</strong> — for a component with one boolean, extracting a
+    machine adds lines, not clarity. <strong>Diagram scaling</strong> — big executable
+    charts get visually dense, and semantic subtleties differ between tools.
+    <strong>Rule of thumb</strong> — reach for a statechart when you catch yourself writing
+    the third interacting boolean flag; not before.</p></div>
+</div>
+</section>
+
+<section id="approval">
+<h2>2 · Approval testing: the diff is the assertion</h2>
+
+<h3 id="at-what">What it is</h3>
+<p>Approval testing — also traveling as <em>golden master</em>, <em>snapshot</em>, or
+<em>characterization</em> testing — inverts the usual assertion model. Instead of
+hand-writing <code>assertEquals(expected, actual)</code> for each property, you serialize
+the <em>entire</em> output of the code under test to an artifact, a human
+<strong>approves</strong> it once, and every subsequent run diffs actual output against the
+approved artifact. The canonical tooling is Llewellyn Falco’s
+<a href="https://approvaltests.com/">ApprovalTests</a> family, whose tagline — “a picture’s
+worth a 1000 tests” — captures the pitch: <code>Approvals.verify(person)</code> replaces
+dozens of primitive asserts on a complex object.</p>
+<p>Three lineages converge on the same move. Michael Feathers’
+<strong>characterization tests</strong> (<em>Working Effectively with Legacy Code</em>)
+pin down what code <em>actually does</em> rather than what it should do — run it, capture
+the output, make that the expected value.
+<a href="https://jestjs.io/docs/snapshot-testing">Jest snapshot testing</a> mainstreamed
+the mechanic for React component trees (<code>.snap</code> files; <code>jest -u</code> is
+the “approve” step). And Geoff Bache’s
+<a href="https://github.com/texttest/texttest">TextTest</a>, built at Jeppesen for
+crew-scheduling and flight-planning systems, applies whole-program approval testing to
+logged text output — the deepest documented industrial deployment.
+<a href="https://coding-is-like-cooking.info/2013/09/approval-testing/">Emily Bache</a>,
+today’s leading educator on the technique, recounts realizing that “text-based testing”
+and Falco’s approach were the same idea wearing different names.</p>
+
+<h3 id="at-mechanics">Mechanics: received, approved, scrubbed</h3>
+<pre><code># the approval workflow, in five lines
+run test        → writes  FetchMachine.received.txt
+first time      → human inspects, copies to  FetchMachine.approved.txt  (checked in)
+every run after → pass  ⇔  received == approved  (byte-for-byte)
+on failure      → a *reporter* opens your diff tool on the two files
+intentional change → review the diff, re-approve  (that review IS the test)</code></pre>
+<p>Two mechanisms make this practical. <strong>Reporters</strong> turn failure into a diff
+conversation instead of a stack trace — on mismatch, your diff tool opens with received
+vs. approved side by side. <strong>Scrubbers</strong> neutralize nondeterminism: dates,
+GUIDs, ports, and memory addresses are rewritten to stable tokens like
+<code>&lt;guid_1&gt;</code> before comparison
+(<a href="https://github.com/approvals/ApprovalTests.Java/blob/master/approvaltests/docs/Scrubbers.md">ApprovalTests
+scrubber docs</a>). A third, <code>verifyAllCombinations</code>, runs a function over the
+Cartesian product of input sets and approves the whole input→output table as one file —
+cheap, high-coverage characterization of a legacy function in minutes.</p>
+
+<h3 id="at-tradeoffs">Strengths &amp; weaknesses</h3>
+<div class="two-col">
+  <div class="card good"><h4>Strengths</h4>
+    <p style="font-size:.92rem">Ideal when output is complex, verbose, or visual — JSON
+    payloads, rendered reports, logs, ASCII diagrams. Near-zero cost to pin behavior on
+    untested legacy code before refactoring (the Gilded Rose kata workflow). One
+    purpose-built printer amortizes across all tests. Diffs localize regressions
+    precisely.</p></div>
+  <div class="card bad-c"><h4>Weaknesses</h4>
+    <p style="font-size:.92rem"><strong>Rubber-stamping</strong>: a reflexive
+    <code>jest -u</code> silently blesses a regression. Artifacts are brittle to
+    intentional change — one formatting tweak can fail hundreds of snapshots, training
+    people to ignore them. An approved blob documents <em>what</em>, never <em>why</em>;
+    it pins current behavior, bugs included. Mitigations: small deliberate printers,
+    aggressive scrubbing, and reviewing <code>.approved</code> diffs in PRs like
+    code.</p></div>
+</div>
+</section>
+
+<section id="combo">
+<h2>3 · The combination: the model generates paths, approval supplies the oracle</h2>
+<p>Model-based testing’s classic weak point is the <strong>oracle problem</strong>: a
+statechart is a directed graph, so you can mechanically enumerate every event sequence that
+reaches every state — XState’s <a href="https://stately.ai/docs/xstate-test">model-based
+testing tools</a> compute shortest and simple paths for exactly this — but someone still
+has to assert what each generated path <em>should</em> produce. Hand-writing those asserts
+per path erases the economics of generating them.</p>
+<p>Approval testing answers the oracle problem directly: <strong>run each generated path,
+capture what happened as an approvable artifact, and let a human approve it once.</strong>
+One generated path, one approved file, zero per-path assertion authoring. Three concrete
+patterns, in increasing order of ambition:</p>
+<table>
+<tr><th>Pattern</th><th>What gets approved</th><th>What a diff means</th></tr>
+<tr><td><strong>a. Paths × outcomes</strong></td><td>For each generated path: final state,
+context, rendered output, calls made</td><td>A behavior reachable by this event sequence
+changed</td></tr>
+<tr><td><strong>b. The transition trace</strong></td><td>The full event → transition →
+action log of a scenario, printed as one readable document</td><td>The <em>story</em> of
+the interaction changed — reviewable like a storyboard</td></tr>
+<tr><td><strong>c. The machine itself</strong></td><td>The serialized machine definition,
+or a generated diagram of it</td><td>The <em>structure</em> changed: a state added, a
+transition rerouted — surfaced as a reviewable diff, not silent drift</td></tr>
+</table>
+<p>Pattern (b) is Emily Bache’s
+<a href="https://coding-is-like-cooking.info/2020/04/how-to-develop-new-features-with-approval-testing-illustrated-with-the-lift-kata/">Lift
+Kata</a> in miniature: a lift system — floors, requests, door states: a state machine — is
+driven through scenarios while a printer renders each tick as ASCII art, and the approved
+file <em>is</em> the state-transition history. It’s TDD with a twist: sketch the trace you
+want, code until the output matches, approve.</p>
+
+<div class="demo" id="paths">
+  <div class="demo-tag">Interactive demo · pattern (a)</div>
+  <h3>Generate test paths from the fetch machine</h3>
+  <p style="font-size:.92rem;color:var(--fg-soft);max-width:66ch">The same machine you
+  drove above, treated as a graph. Breadth-first search enumerates the shortest event
+  sequence to every reachable (state, retries) configuration — each one is a test you
+  didn’t have to write.</p>
+  <div class="btn-row">
+    <button class="btn" id="btn-genpaths" type="button">Generate paths</button>
+  </div>
+  <div class="paths-out" id="paths-out"></div>
+</div>
+
+<div class="demo" id="approval-demo">
+  <div class="demo-tag">Interactive demo · pattern (b)</div>
+  <h3>Approve the trace</h3>
+  <p style="font-size:.92rem;color:var(--fg-soft);max-width:66ch">A scenario —
+  three rejections, three retries, then success — runs through the machine and
+  prints a trace. The approved artifact ships inside this page. Now simulate a code change:
+  lower the retry limit from 3 to 2, re-run, and watch the diff catch the behavioral drift.
+  Then do the human part: approve it.</p>
+  <label class="toggle"><input type="checkbox" id="chg-toggle">
+  Simulate code change: <code>maxRetries 3 → 2</code></label>
+  <div class="btn-row">
+    <button class="btn" id="btn-runscenario" type="button">Run scenario</button>
+    <button class="btn approve" id="btn-approve" type="button" disabled>Approve received</button>
+  </div>
+  <div id="verdict-box"></div>
+  <div class="diff" id="diff-out" style="display:none"></div>
+</div>
+</section>
+<section id="ai">
+<h2>4 · How AI drives it</h2>
+
+<h3 id="ai-generate">Direction one: AI writes the model</h3>
+<p>Stately shipped <a href="https://stately.ai/docs/generate-flow">“Generate with AI”</a>
+in its studio: type a prose description of a flow and an LLM generates a full statechart —
+or modifies an existing machine from a text instruction, with every generation
+auto-versioned. The <a href="https://stately.ai/blog/2023-11-20-stately-studio-2-0">Stately
+Studio 2.0 announcement</a> states the positioning precisely: a deterministic modeling core
+“paired with AI LLMs… to handle the not-so-deterministic tasks, such as generation &amp;
+modification from natural language.” The crucial property is that the generated artifact is
+<em>inspectable and simulatable before any code exists</em> — the human reviews a diagram
+they can click through, not a diff of imperative code. Requirements in English become an
+executable, visualizable model; disagreements about behavior get settled by pointing at a
+box, not by reading a for-loop.</p>
+
+<h3 id="ai-guardrails">Direction two: statecharts guard the AI</h3>
+<p>The inverse direction matters at least as much: using explicit state machines to
+constrain nondeterministic models. <a href="https://github.com/statelyai/agent">Stately
+Agent</a> builds LLM agents <em>as</em> XState machines — its key primitive asks the model
+to choose <strong>only among the events accepted by the current state</strong>, with
+schema-validated payloads: bounded decisions inside a deterministic frame.
+<a href="https://docs.langchain.com/oss/python/langgraph/workflows-agents">LangGraph</a>
+is the mainstream validation of the same idea: agent workflows modeled as state graphs —
+nodes are LLM calls and tools, edges are fixed or conditional control flow — with typed
+shared state, cycles, checkpointing, and human-in-the-loop interrupts. Academic work
+converges too: <a href="https://arxiv.org/abs/2310.08535">“Formally Specifying the
+High-Level Behavior of LLM-Based Agents”</a> proposes declaring agent behavior as
+state-transition specifications enforced at runtime. The one-line synthesis:
+<em>deterministic skeleton, stochastic muscles</em> — the statechart guarantees which
+actions are even possible; the LLM only picks among legal transitions.</p>
+
+<h3 id="ai-approval">Direction three: approval tests are the AI’s sensor</h3>
+<p>Llewellyn Falco has argued (<a href="https://se-radio.net/2023/12/se-radio-595-llewelyn-falco-on-approval-testing/">SE
+Radio 595</a>) that as AI writes more code, <em>verification</em> becomes the developer’s
+differentiating skill — the job shifts from writing code to confirming that generated code
+is what you wanted. Approval tests are built for exactly that shift, in three ways.
+First, as a <strong>safety net before agents touch legacy code</strong>: generate
+golden-master characterization tests in bulk, and they produce machine-readable feedback
+telling the agent whether it preserved behavior —
+<a href="https://codescene.com/blog/making-legacy-code-ai-ready-benchmarks-on-agentic-refactoring">CodeScene’s
+benchmarks</a> report several-fold better agentic-refactoring outcomes with such tight
+feedback loops. Second, as <strong>human-in-the-loop review at the right granularity</strong>:
+the human inspects an approved artifact’s diff — output, trace, or diagram — rather than
+every generated line. Third, for <strong>nondeterministic outputs themselves</strong>:
+incidental nondeterminism (timestamps, IDs) is scrubbed away; genuinely semantic
+nondeterminism (free-form LLM text) graduates from exact golden masters to semantic
+assertions or <a href="https://www.evidentlyai.com/llm-guide/llm-as-a-judge">LLM-as-judge</a>
+rubrics — cheap deterministic checks first, judges only where exactness is impossible.</p>
+<p>This is what Birgitta Böckeler calls
+<a href="https://martinfowler.com/articles/harness-engineering.html">harness
+engineering</a>: an agent harness has <em>guides</em> (feed-forward context: design docs,
+models, skills) and <em>sensors</em> (feedback: tests, linters, hooks). A statechart is an
+archetypal guide; approval tests are archetypal sensors. Emily Bache’s
+<a href="https://coding-is-like-cooking.info/2026/06/i-stopped-coding-and-started-architecting-agents-and-why-you-should-too/">“I
+Stopped Coding and Started Architecting Agents”</a> describes the resulting flywheel:
+better sensors → better AI output → better harness.</p>
+
+<h3 id="ai-loop">The virtuous loop</h3>
+<div class="loop-fig">
+<svg viewBox="0 0 720 300" role="img" aria-label="Diagram of the AI, statechart, approval-testing loop">
+  <defs><marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
+  <g class="st"><rect x="30" y="30" width="150" height="62" rx="12"/>
+    <text x="105" y="56" text-anchor="middle">1 · AI drafts</text>
+    <text x="105" y="76" text-anchor="middle" style="font-size:11px;fill:var(--fg-soft)">prose → statechart</text></g>
+  <g class="st"><rect x="285" y="30" width="160" height="62" rx="12"/>
+    <text x="365" y="56" text-anchor="middle">2 · Model expands</text>
+    <text x="365" y="76" text-anchor="middle" style="font-size:11px;fill:var(--fg-soft)">graph → test paths</text></g>
+  <g class="st"><rect x="540" y="30" width="150" height="62" rx="12"/>
+    <text x="615" y="56" text-anchor="middle">3 · Runs capture</text>
+    <text x="615" y="76" text-anchor="middle" style="font-size:11px;fill:var(--fg-soft)">paths → artifacts</text></g>
+  <g class="st"><rect x="285" y="185" width="160" height="62" rx="12"/>
+    <text x="365" y="211" text-anchor="middle">4 · Human approves</text>
+    <text x="365" y="231" text-anchor="middle" style="font-size:11px;fill:var(--fg-soft)">semantic diffs only</text></g>
+  <path class="edge" style="stroke:var(--accent);marker-end:url(#arrow2)" d="M180,61 L283,61"/>
+  <path class="edge" style="stroke:var(--accent);marker-end:url(#arrow2)" d="M445,61 L538,61"/>
+  <path class="edge" style="stroke:var(--accent);marker-end:url(#arrow2)" d="M615,92 C610,170 500,208 447,214"/>
+  <path class="edge" style="stroke:var(--accent);marker-end:url(#arrow2)" d="M285,214 C160,205 105,160 105,94"/>
+  <text class="edge-label" x="150" y="252" text-anchor="middle">feedback refines the model</text>
+</svg>
+<div class="cap">The loop: AI proposes at every stage; deterministic machinery (statechart
+semantics, path generation, textual diffing) makes each proposal cheap to verify; the human
+approves.</div>
+</div>
+<p>No single published article yet states this full loop — each leg, however, is
+independently established: LLM-drafted statecharts (Stately), mechanical path generation
+(XState model-based testing, and recent research such as
+<a href="https://arxiv.org/abs/2506.19287">PALM</a> combining LLMs with path enumeration),
+approval-captured outcomes (ApprovalTests, TextTest), and diff-level human review (harness
+engineering). The synthesis is the point of this page: <strong>AI proposes, the model
+constrains, the tests sense, the human approves.</strong> Every demo above is a working
+miniature of it — this page’s own test suite drives the simulator through generated paths
+and approval-checks the traces.</p>
+</section>
+
+<section id="references" class="refs">
+<h2>References</h2>
+<div class="ref-group">Statecharts</div>
+<ol>
+  <li>Harel, D. (1987). <em>Statecharts: A Visual Formalism for Complex Systems.</em>
+  Science of Computer Programming 8(3), 231–274.
+  <a href="https://doi.org/10.1016/0167-6423(87)90035-9">doi:10.1016/0167-6423(87)90035-9</a> ·
+  <a href="https://www.wisdom.weizmann.ac.il/~harel/SCANNED.PAPERS/Statecharts.pdf">full-text PDF</a></li>
+  <li>Harel, D. (2009). <em>Statecharts in the Making</em> (retrospective). CACM 52(3).
+  <a href="https://www.wisdom.weizmann.ac.il/~harel/papers/Statecharts.History.CACM.pdf">PDF</a></li>
+  <li>W3C (2015). <em>State Chart XML (SCXML): State Machine Notation for Control
+  Abstraction.</em> W3C Recommendation. <a href="https://www.w3.org/TR/scxml/">w3.org/TR/scxml</a></li>
+  <li>Statecharts community site. <a href="https://statecharts.dev/">statecharts.dev</a></li>
+  <li>XState documentation. <a href="https://stately.ai/docs/xstate">stately.ai/docs/xstate</a> ·
+  <a href="https://github.com/statelyai/xstate">github.com/statelyai/xstate</a> ·
+  <a href="https://stately.ai/editor">Stately editor</a></li>
+  <li>Sismic (Python statecharts). <a href="https://sismic.readthedocs.io/">sismic.readthedocs.io</a></li>
+  <li>Samek, M. <em>Practical UML Statecharts in C/C++</em>, 2nd ed.
+  <a href="https://www.state-machine.com/">state-machine.com</a></li>
+  <li>Wikipedia: <a href="https://en.wikipedia.org/wiki/UML_state_machine">UML state machine</a></li>
+</ol>
+<div class="ref-group">Approval testing</div>
+<ol start="9">
+  <li>ApprovalTests. <a href="https://approvaltests.com/">approvaltests.com</a> ·
+  <a href="https://github.com/approvals">github.com/approvals</a></li>
+  <li>Falco, L. (2008). <em>Approval Tests</em> (original post).
+  <a href="http://llewellynfalco.blogspot.com/2008/10/approval-tests.html">llewellynfalco.blogspot.com</a></li>
+  <li>ApprovalTests scrubbers.
+  <a href="https://github.com/approvals/ApprovalTests.Java/blob/master/approvaltests/docs/Scrubbers.md">Scrubbers.md</a></li>
+  <li>Bache, E. (2013). <em>Approval Testing.</em>
+  <a href="https://coding-is-like-cooking.info/2013/09/approval-testing/">coding-is-like-cooking.info</a></li>
+  <li>Bache, E. (2020). <em>How to Develop New Features with Approval Testing — the Lift Kata.</em>
+  <a href="https://coding-is-like-cooking.info/2020/04/how-to-develop-new-features-with-approval-testing-illustrated-with-the-lift-kata/">coding-is-like-cooking.info</a></li>
+  <li>Jest snapshot testing. <a href="https://jestjs.io/docs/snapshot-testing">jestjs.io/docs/snapshot-testing</a></li>
+  <li>Characterization tests. <a href="https://en.wikipedia.org/wiki/Characterization_test">Wikipedia</a> ·
+  <a href="https://understandlegacycode.com/blog/characterization-tests-or-approval-tests/">understandlegacycode.com comparison</a></li>
+  <li>TextTest (Jeppesen). <a href="https://github.com/texttest/texttest">github.com/texttest</a> ·
+  <a href="https://www.infoq.com/news/2017/02/approval-testing-texttest/">InfoQ coverage</a></li>
+</ol>
+<div class="ref-group">Model-based testing &amp; the combination</div>
+<ol start="17">
+  <li>XState model-based testing. <a href="https://stately.ai/docs/xstate-test">stately.ai/docs/xstate-test</a> ·
+  <a href="https://stately.ai/docs/graph">graph &amp; paths</a></li>
+  <li>Khourshid, D. <em>Model-Based Testing in React with State Machines.</em>
+  <a href="https://css-tricks.com/model-based-testing-in-react-with-state-machines/">CSS-Tricks</a></li>
+</ol>
+<div class="ref-group">AI driving both</div>
+<ol start="19">
+  <li>Stately: <em>Generate flows with AI.</em> <a href="https://stately.ai/docs/generate-flow">stately.ai/docs/generate-flow</a> ·
+  <a href="https://stately.ai/blog/2023-11-20-stately-studio-2-0">Studio 2.0 announcement</a></li>
+  <li>Stately Agent (state-machine-powered LLM agents).
+  <a href="https://github.com/statelyai/agent">github.com/statelyai/agent</a></li>
+  <li>LangGraph: workflows &amp; agents as state graphs.
+  <a href="https://docs.langchain.com/oss/python/langgraph/workflows-agents">docs.langchain.com</a></li>
+  <li><em>Formally Specifying the High-Level Behavior of LLM-Based Agents.</em>
+  <a href="https://arxiv.org/abs/2310.08535">arXiv:2310.08535</a></li>
+  <li>PALM: LLMs + path enumeration for test generation.
+  <a href="https://arxiv.org/abs/2506.19287">arXiv:2506.19287</a></li>
+  <li>Böckeler, B. <em>Harness Engineering.</em>
+  <a href="https://martinfowler.com/articles/harness-engineering.html">martinfowler.com</a></li>
+  <li>Bache, E. (2026). <em>I Stopped Coding and Started Architecting Agents.</em>
+  <a href="https://coding-is-like-cooking.info/2026/06/i-stopped-coding-and-started-architecting-agents-and-why-you-should-too/">coding-is-like-cooking.info</a></li>
+  <li>Falco, L. on approval testing &amp; AI. <a href="https://se-radio.net/2023/12/se-radio-595-llewelyn-falco-on-approval-testing/">SE Radio 595</a></li>
+  <li>LLM-as-judge. <a href="https://www.evidentlyai.com/llm-guide/llm-as-a-judge">evidentlyai.com</a></li>
+  <li>CodeScene: <em>Making Legacy Code AI-Ready — Benchmarks on Agentic Refactoring.</em>
+  <a href="https://codescene.com/blog/making-legacy-code-ai-ready-benchmarks-on-agentic-refactoring">codescene.com</a></li>
+</ol>
+</section>
+
+<footer>
+  <p>Self-contained single-file site · no external requests, fonts, or scripts · works from
+  a <code>file://</code> attachment · dark/light follows your system (or the toggle above) ·
+  print-friendly. Built July 2026.</p>
+</footer>
+</main>
+</div>
+
+<script>
+"use strict";
+/* ---------- 1. The fetch machine (plain-JS statechart interpreter) ---------- */
+var MAX_RETRIES_DEFAULT = 3;
+function createMachine(maxRetries){
+  return {
+    initial: "idle",
+    context: { retries: 0 },
+    states: {
+      idle:    { on: { FETCH:   function(ctx){ return { target:"loading" }; } } },
+      loading: { on: { RESOLVE: function(ctx){ return { target:"success" }; },
+                       REJECT:  function(ctx){ return { target:"failure" }; } } },
+      success: { on: { RESET:   function(ctx){ return { target:"idle", context:{retries:0} }; } } },
+      failure: { on: { RETRY:   function(ctx){ return ctx.retries < maxRetries
+                                  ? { target:"loading", context:{retries: ctx.retries+1} }
+                                  : null; /* guard failed */ },
+                       RESET:   function(ctx){ return { target:"idle", context:{retries:0} }; } } }
+    }
+  };
+}
+function interpret(machine){
+  return {
+    state: machine.initial,
+    context: JSON.parse(JSON.stringify(machine.context)),
+    send: function(event){
+      var node = machine.states[this.state];
+      var handler = node.on && node.on[event];
+      if(!handler) return { type:"ignored", reason:"unhandled" };
+      var result = handler(this.context);
+      if(!result)  return { type:"blocked", reason:"guard" };
+      var from = this.state;
+      this.state = result.target;
+      if(result.context) this.context = result.context;
+      return { type:"transition", from:from, to:this.state };
+    }
+  };
+}
+
+/* ---------- 2. Simulator demo ---------- */
+var machine = createMachine(MAX_RETRIES_DEFAULT);
+var service = interpret(machine);
+var EVENTS = ["FETCH","RESOLVE","REJECT","RETRY","RESET"];
+function pad(s,n){ s=String(s); while(s.length<n) s+=" "; return s; }
+function renderSim(lastMsg){
+  document.getElementById("sim-state").textContent = service.state;
+  document.getElementById("sim-ctx").textContent = "{ retries: " + service.context.retries + " }";
+  ["idle","loading","success","failure"].forEach(function(s){
+    document.getElementById("st-"+s).classList.toggle("active", s===service.state);
+  });
+  EVENTS.forEach(function(ev){
+    var node = machine.states[service.state];
+    document.getElementById("btn-"+ev).disabled = !(node.on && node.on[ev]);
+  });
+  if(lastMsg){
+    var log = document.getElementById("sim-log");
+    log.textContent += lastMsg + "\n";
+    log.scrollTop = log.scrollHeight;
+  }
+}
+EVENTS.forEach(function(ev){
+  document.getElementById("btn-"+ev).addEventListener("click", function(){
+    var r = service.send(ev);
+    var msg;
+    if(r.type==="transition") msg = pad(ev,8) + " " + r.from + " → " + r.to +
+      "   { retries: " + service.context.retries + " }";
+    else if(r.type==="blocked") msg = pad(ev,8) + " ✋ blocked by guard [retries < " +
+      MAX_RETRIES_DEFAULT + "]";
+    else msg = pad(ev,8) + " · ignored (no transition in \"" + service.state + "\")";
+    renderSim(msg);
+  });
+});
+renderSim(null);
+
+/* ---------- 3. Path generation demo (BFS over the machine graph) ---------- */
+function generatePaths(maxRetries){
+  var m = createMachine(maxRetries);
+  var start = interpret(m);
+  var key = function(s,c){ return s + "|" + c.retries; };
+  var seen = {}; seen[key(start.state,start.context)] = true;
+  var queue = [{state:start.state, context:start.context, path:[]}];
+  var results = [{target:key(start.state,start.context), path:[]}];
+  while(queue.length){
+    var cur = queue.shift();
+    EVENTS.forEach(function(ev){
+      var probe = interpret(m);
+      probe.state = cur.state;
+      probe.context = JSON.parse(JSON.stringify(cur.context));
+      var r = probe.send(ev);
+      if(r.type!=="transition") return;
+      var k = key(probe.state, probe.context);
+      if(seen[k]) return;
+      seen[k] = true;
+      var p = cur.path.concat([ev]);
+      results.push({target:k, path:p});
+      queue.push({state:probe.state, context:probe.context, path:p});
+    });
+  }
+  return results;
+}
+document.getElementById("btn-genpaths").addEventListener("click", function(){
+  var res = generatePaths(MAX_RETRIES_DEFAULT);
+  var out = document.getElementById("paths-out");
+  out.innerHTML = "";
+  var head = document.createElement("p");
+  head.style.fontSize = ".9rem";
+  head.innerHTML = "<strong>" + res.length + " reachable configurations</strong> — each shortest path below is a generated test:";
+  out.appendChild(head);
+  res.forEach(function(r){
+    var parts = r.target.split("|");
+    var div = document.createElement("div");
+    div.className = "path-card";
+    div.innerHTML = "<b>" + (r.path.length ? r.path.join(" → ") : "(initial)") +
+      "</b><br>⇒ state: " + parts[0] + ", retries: " + parts[1];
+    out.appendChild(div);
+  });
+});
+
+/* ---------- 4. Approval demo: run scenario, diff vs approved, approve ---------- */
+var SCENARIO = ["FETCH","REJECT","RETRY","REJECT","RETRY","REJECT","RETRY","RESOLVE"];
+function runScenario(maxRetries){
+  var m = createMachine(maxRetries);
+  var svc = interpret(m);
+  var lines = ["=== fetch-machine scenario trace ===",
+               "scenario: " + SCENARIO.join(", "), ""];
+  SCENARIO.forEach(function(ev){
+    var r = svc.send(ev);
+    if(r.type==="transition")
+      lines.push(pad(ev,8) + " | " + pad(r.from,8) + "→ " + pad(r.to,8) +
+                 " | retries=" + svc.context.retries);
+    else if(r.type==="blocked")
+      lines.push(pad(ev,8) + " | BLOCKED by guard      | retries=" + svc.context.retries);
+    else
+      lines.push(pad(ev,8) + " | ignored in " + pad(svc.state,9) + "| retries=" + svc.context.retries);
+  });
+  lines.push("", "final state: " + svc.state, "final context: retries=" + svc.context.retries);
+  return lines.join("\n");
+}
+var approvedTrace = runScenario(MAX_RETRIES_DEFAULT);   // the shipped .approved artifact
+var lastReceived = null;
+function diffLines(a, b){
+  var A = a.split("\n"), B = b.split("\n"), out = [], i;
+  var n = Math.max(A.length, B.length);
+  for(i=0;i<n;i++){
+    if(A[i]===B[i]) out.push({t:"ctx", s:A[i]});
+    else { if(A[i]!==undefined) out.push({t:"del", s:A[i]});
+           if(B[i]!==undefined) out.push({t:"add", s:B[i]}); }
+  }
+  return out;
+}
+function showVerdict(pass){
+  var box = document.getElementById("verdict-box");
+  box.innerHTML = pass
+    ? '<span class="verdict pass" id="verdict">✓ PASS — received matches approved</span>'
+    : '<span class="verdict fail" id="verdict">✗ FAIL — received differs from approved (review the diff, then approve if intentional)</span>';
+}
+document.getElementById("btn-runscenario").addEventListener("click", function(){
+  var changed = document.getElementById("chg-toggle").checked;
+  lastReceived = runScenario(changed ? 2 : MAX_RETRIES_DEFAULT);
+  var pass = lastReceived === approvedTrace;
+  showVerdict(pass);
+  var diffEl = document.getElementById("diff-out");
+  diffEl.style.display = "block";
+  diffEl.innerHTML = "";
+  diffLines(approvedTrace, lastReceived).forEach(function(d){
+    var div = document.createElement("div");
+    div.className = "dline " + d.t;
+    div.textContent = (d.t==="del" ? "− " : d.t==="add" ? "+ " : "  ") + d.s;
+    diffEl.appendChild(div);
+  });
+  document.getElementById("btn-approve").disabled = pass;
+});
+document.getElementById("btn-approve").addEventListener("click", function(){
+  if(lastReceived===null) return;
+  approvedTrace = lastReceived;           // received → approved
+  showVerdict(true);
+  var diffEl = document.getElementById("diff-out");
+  diffEl.innerHTML = "";
+  diffLines(approvedTrace, lastReceived).forEach(function(d){
+    var div = document.createElement("div");
+    div.className = "dline ctx";
+    div.textContent = "  " + d.s;
+    diffEl.appendChild(div);
+  });
+  this.disabled = true;
+});
+
+/* ---------- 5. Page chrome: progress bar, TOC highlight, theme ---------- */
+window.addEventListener("scroll", function(){
+  var h = document.documentElement;
+  var frac = h.scrollTop / (h.scrollHeight - h.clientHeight || 1);
+  document.getElementById("progress").style.width = (frac*100) + "%";
+}, {passive:true});
+
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll("#toc a"));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute("href").slice(1)] = a; });
+  if("IntersectionObserver" in window){
+    var current = null;
+    var obs = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(e.isIntersecting && map[e.target.id]){
+          if(current) current.classList.remove("active");
+          current = map[e.target.id];
+          current.classList.add("active");
+        }
+      });
+    }, {rootMargin:"-10% 0px -70% 0px"});
+    Object.keys(map).forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) obs.observe(el);
+    });
+  }
+})();
+
+document.getElementById("theme-toggle").addEventListener("click", function(){
+  var html = document.documentElement;
+  var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  var cur = html.getAttribute("data-theme") || (dark ? "dark" : "light");
+  html.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+});
+</script>
+</body>
+</html>
